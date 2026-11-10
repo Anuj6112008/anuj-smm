@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "anuj-smm"
+version = "1.0.0"
+description = "All-in-one SMM order placer + proxy hunter (Telegram reactions, Instagram likes) with silent proxy rotation"
+readme = "README.md"
+requires-python = ">=3.8"
+authors = [{ name = "anuj" }]
+keywords = ["smm", "telegram", "instagram", "reactions", "likes", "proxy", "proxies", "socks", "order"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Topic :: Internet :: Proxy Servers",
+    "Topic :: Communications :: Chat",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "requests>=2.25",
+    "PySocks>=1.7",
+]
+
+[project.scripts]
+anuj-smm = "anuj_smm.menu:main"
+anuj-smm-hunter = "anuj_smm.hunter:main"
+
+[project.urls]
+Homepage = "https://github.com/Anuj6112008/anuj-smm"
+Repository = "https://github.com/Anuj6112008/anuj-smm"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -37,6 +37,7 @@ from .version import __version__
 from . import telegram
 from . import instagram
 from . import hunter
+from . import banner
 
 HUNTER_NAME = f"built-in hunter (anuj-smm v{__version__})"
 
@@ -49,11 +50,6 @@ MAGENTA= '\033[95m'
 RESET  = '\033[0m'
 BOLD   = '\033[1m'
 DIM    = '\033[2m'
-
-BANNER = f"""{CYAN}{BOLD}
-  ╔══════════════════════════════════════════════╗
-  ║     A N U J   S M M   -   P R O X Y          ║
-  ╚══════════════════════════════════════════════╝{RESET}"""
 
 MENU = f"""{MAGENTA}{BOLD}┌─────────────────────────────────────────┐{RESET}
 {MAGENTA}{BOLD}│            SELECT SERVICE               │{RESET}
@@ -165,7 +161,7 @@ def main():
     ap.parse_known_args()
 
     while True:
-        print(BANNER)
+        banner.show_banner("ANUJ", palette="fire", direction="diagonal")
         print(MENU)
 
         choice = pick_choice(ask(f"{CYAN}{BOLD}➤ Your choice: {RESET}"))

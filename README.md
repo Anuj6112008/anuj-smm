@@ -26,7 +26,9 @@ Author: **anuj**
 ```
 
 * **1) Telegram Reactions** — qty hardcoded to 50
-* **2) Instagram Likes** — qty hardcoded to 20
+* **2) Instagram Likes** — qty hardcoded to 20, sends through the
+  `leofame.com` free-likes endpoint (fresh form token per proxy, every
+  request proxied, silent rotation until one gets through)
 * **3) Proxy Hunter** — fetches 28 free proxy lists, verifies every
   candidate against the real order gateway and rewrites `alive_proxies.txt`
 

@@ -22,13 +22,13 @@ Outputs (current folder):
                         (previous finds are re-validated FIRST on re-runs)
     dead_proxies.txt    everything that failed (reference)
 
-Probe = the exact request the order placer sends: a local tgr.py (if the
-user has one) wins, otherwise the bundled telegram engine's endpoint +
-headers are used - so the probe always matches production.
-A proxy is 'alive' only if the gateway sends back a real API answer
-(empty link -> validation error, no order is ever placed). Connection
-errors, timeouts, 403/407, HTML block pages (Cloudflare) and
-"VPN / Proxy usage detected" answers = dead.
+Probe = BOTH order engines, exact requests as production:
+  1. telegram gateway (socialfruit) - empty link -> validation error
+  2. instagram endpoint (leofame)   - garbage link -> validation error
+No order is ever placed by a probe. A proxy is 'alive' only when BOTH
+gateways answer with a real API response. Connection errors, timeouts,
+403/407, HTML block pages (Cloudflare) and "VPN / Proxy usage detected"
+answers = dead (the proxy is excluded from alive_proxies.txt).
 """
 import argparse
 import os
@@ -112,6 +112,14 @@ except Exception:
 
 API = ENDPOINT
 HEADERS = dict(TGR_HEADERS)
+
+# instagram engine -> leofame endpoint (bundled package, matches production)
+try:
+    from .instagram import bootstrap as ig_bootstrap, place_order as ig_place
+except Exception:
+    ig_bootstrap = None
+    ig_place = None
+
 TCP_TIMEOUT = 3.0       # port reachability pre-filter
 HTTP_TIMEOUT = (4, 5)   # (connect to proxy, wait for gateway answer)
 
@@ -221,21 +229,25 @@ def tcp_open(url, timeout=TCP_TIMEOUT):
 
 
 def verdict(resp):
-    """Classify a gateway response from the order-gateway probe."""
+    """Classify an order-gateway response (works for BOTH gateways)."""
     if resp.status_code == 429:
         return "throttle"
     if resp.status_code in (403, 407):
         return "dead"          # banned by WAF / proxy demands auth
-    # Block pages come back as HTML - only a real API answer counts
     raw = (resp.text or "").lstrip().lower()
+    if not raw:
+        return "dead"          # empty body = no real answer
+    # JSON body = real API answer (leofame serves its JSON as text/html!)
+    is_json = raw.startswith("{") or raw.startswith("[")
     ctype = (resp.headers.get("content-type", "") or "").lower()
-    if raw.startswith("<!doctype") or raw.startswith("<html") or "text/html" in ctype:
+    if not is_json and (raw.startswith("<!doctype") or raw.startswith("<html")
+                        or "text/html" in ctype):
         return "dead"          # Cloudflare/WAF page -> this exit is banned
     # Panel rejects datacenter/proxy IPs even with a 200 JSON answer
     low = (resp.text or "").lower()
     if "proxy usage" in low or "vpn / proxy" in low or "vpn/proxy" in low:
         return "dead"          # "VPN / Proxy usage detected" -> useless for orders
-    # ANY real gateway answer == this proxy can carry order traffic
+    # ANY real API answer == this proxy can carry order traffic
     return "alive"
 
 
@@ -258,11 +270,43 @@ def probe(url):
         s.close()
 
 
+def probe_instagram(url):
+    """'alive' | 'dead' - probes leofame through the proxy.
+
+    Same flow as production (bootstrap GET + POST) but with a garbage
+    link -> validation error, so NO order is ever placed.
+    """
+    if ig_place is None or ig_bootstrap is None:
+        return "alive"           # engine unavailable: do not punish the proxy
+    cookies, token = ig_bootstrap(url, timeout=HTTP_TIMEOUT)
+    resp = ig_place(link="not-a-link", quantity=20, proxy=url,
+                    cookies=cookies, token=token, timeout=HTTP_TIMEOUT)
+    if resp is None:
+        return "dead"
+    return verdict(resp)
+
+
 def work(url):
-    """TCP pre-filter + HTTP probe through the order gateway -> (url, verdict)."""
+    """TCP pre-filter + probe BOTH order gateways -> (url, verdict).
+
+    A proxy only counts as alive when it carries real API answers from
+    the telegram gateway AND the instagram (leofame) endpoint. A failed
+    side is retried once - free exits drop packets often and one bad
+    second should not kill a good proxy.
+    """
     if not tcp_open(url):
         return url, "dead"
-    return url, probe(url)
+    tg = probe(url)
+    if tg != "alive":
+        tg = probe(url)                       # one retry (flaky exit)
+    if tg != "alive":
+        return url, tg                        # 'throttle' or 'dead'
+    ig = probe_instagram(url)
+    if ig != "alive":
+        ig = probe_instagram(url)             # one retry (flaky exit)
+    if ig == "alive":
+        return url, "alive"
+    return url, "dead"                        # telegram-only -> not usable for both
 
 
 # -------------------------------------------------------------- UI helpers
@@ -281,7 +325,7 @@ def banner(workers, deadline):
     print()
     print("  " + dim("=" * 60))
     print("   " + bold(c("P R O X I E C H")) + "   " + dim("free proxy hunter for SMM orders"))
-    print("   " + dim("probe = same request as production | laptop edition"))
+    print("   " + dim("probe = production request x2 (telegram + instagram)"))
     print("  " + dim("=" * 60))
     print(f"   sources : {bold(len(SOURCES))} lists")
     print(f"   power   : {bold(workers)} parallel probes, deadline {deadline // 60} min")
@@ -308,7 +352,7 @@ def print_dashboard(state):
 
     lines = []
     lines.append("  " + bold(c("PROXIECH LIVE"))
-                 + dim("   |   probe -> test.socialfruit.co") + "        ")
+                 + dim("   |   probe -> socialfruit + leofame") + "        ")
     lines.append("  " + dim("-" * 58))
     lines.append(f"   probed   : {bold(probed)} / {total}  ({pct:.0f}%)  "
                  f"{progress_bar(pct / 100.0)}")
@@ -440,8 +484,8 @@ def main():
 
     # ------------------------------------------------------------- save
     with open(ALIVE_FILE, "w", encoding="utf-8") as f:
-        f.write("# alive_proxies.txt - verified against the order gateway "
-                f"{time.strftime('%Y-%m-%d %H:%M')}\n")
+        f.write("# alive_proxies.txt - verified against BOTH gateways "
+                f"(socialfruit + leofame) {time.strftime('%Y-%m-%d %H:%M')}\n")
         for u in alive_list:
             f.write(u + "\n")
     with open(DEAD_FILE, "w", encoding="utf-8") as f:

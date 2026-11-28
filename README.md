@@ -30,7 +30,8 @@ Author: **anuj**
   `leofame.com` free-likes endpoint (fresh form token per proxy, every
   request proxied, silent rotation until one gets through)
 * **3) Proxy Hunter** — fetches 28 free proxy lists, verifies every
-  candidate against the real order gateway and rewrites `alive_proxies.txt`
+  candidate against **both** order gateways (Telegram + Instagram) and
+  rewrites `alive_proxies.txt`
 
 ## Commands
 
@@ -58,13 +59,17 @@ anuj-smm-hunter --workers 120
 
 ## What counts as an "alive" proxy
 
-The hunter probes with the *exact request production sends* (empty link →
-validation error, so **no order is ever placed**). Rejected:
+The hunter probes **both gateways** with the *exact requests production
+sends* — Telegram (socialfruit, empty link) and Instagram (leofame,
+garbage link) — so **no order is ever placed**. Both must answer with a
+real API response; a failed side is retried once (free exits drop
+packets). Rejected:
 
 * connection errors / timeouts
 * HTTP 403 / 407 (banned / auth required)
 * HTML block pages (Cloudflare / WAF)
 * `VPN / Proxy usage detected` answers
+* telegram-only or instagram-only exits (unusable for both services)
 
 ## First run
 

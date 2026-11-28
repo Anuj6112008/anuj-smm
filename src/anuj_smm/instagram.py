@@ -212,7 +212,8 @@ def is_success(response):
     return False
 
 
-def place_order(link, quantity=20, proxy=None, cookies=None, token=None):
+def place_order(link, quantity=20, proxy=None, cookies=None, token=None,
+                timeout=45):
     """Send ONE order request through the given proxy."""
     data = {
         'token': token or STATIC_TOKEN,
@@ -229,19 +230,19 @@ def place_order(link, quantity=20, proxy=None, cookies=None, token=None):
             headers=HEADERS,
             data=data,
             proxies=_proxy_map(proxy),
-            timeout=45,
+            timeout=timeout,
         )
         return response
     except requests.exceptions.RequestException:
         return None
 
 
-def bootstrap(proxy):
+def bootstrap(proxy, timeout=30):
     """GET the form page through the proxy first: fresh ci_session cookie
     + fresh form token (sessions/tokens are often bound to the IP)."""
     try:
         r = requests.get(ENDPOINT, headers=GET_HEADERS,
-                         proxies=_proxy_map(proxy), timeout=30)
+                         proxies=_proxy_map(proxy), timeout=timeout)
     except requests.exceptions.RequestException:
         return dict(COOKIES), STATIC_TOKEN
 

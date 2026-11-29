@@ -125,6 +125,17 @@ HTTP_TIMEOUT = (4, 5)   # (connect to proxy, wait for gateway answer)
 
 ALIVE_FILE = "alive_proxies.txt"
 DEAD_FILE = "dead_proxies.txt"
+STOP_FILE = "HUNT_STOP"
+
+
+def _stop_requested():
+    if not os.path.exists(STOP_FILE):
+        return False
+    try:
+        os.remove(STOP_FILE)
+    except OSError:
+        pass
+    return True
 
 # Same 28 sources, covering http/socks4/socks5 exits.
 SOURCES = (
@@ -452,9 +463,15 @@ def main():
     interrupted = False
     ex = ThreadPoolExecutor(max_workers=args.workers)
     try:
-        futs = {ex.submit(work, u): u for u in candidates}
+        stop_now = _stop_requested()
+        if stop_now:
+            interrupted = True
+        futs = {} if stop_now else {ex.submit(work, u): u for u in candidates}
         last_draw = 0.0
         for fut in as_completed(futs):
+            if _stop_requested():
+                interrupted = True
+                break
             url, verdict = fut.result()
             state["probed"] += 1
             if verdict == "alive":
@@ -476,10 +493,15 @@ def main():
                 break
     except KeyboardInterrupt:
         interrupted = True
+    except Exception:
+        interrupted = True
     finally:
         ex.shutdown(wait=False, cancel_futures=True)
 
-    view.clear()
+    try:
+        view.clear()
+    except Exception:
+        pass
     el = time.time() - state["t0"]
 
     # ------------------------------------------------------------- save
